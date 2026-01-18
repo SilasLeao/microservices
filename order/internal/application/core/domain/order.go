@@ -34,3 +34,13 @@ func (o *Order) TotalPrice() float32 {
 
 	return totalPrice
 }
+
+func (o *Order) TotalItems() int32 {
+	var total int32
+
+	for _, item := range o.OrderItems {
+		total += item.Quantity
+	}
+
+	return total
+}

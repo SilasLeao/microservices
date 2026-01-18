@@ -2,7 +2,6 @@ package payment_adapter
 
 import (
 	"context"
-	"log"
 
 	"github.com/SilasLeao/microservices-proto/golang/payment"
 	"github.com/SilasLeao/microservices/order/internal/application/core/domain"
