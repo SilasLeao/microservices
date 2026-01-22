@@ -2,11 +2,16 @@ package payment_adapter
 
 import (
 	"context"
+	"log"
+	"time"
 
 	"github.com/SilasLeao/microservices-proto/golang/payment"
 	"github.com/SilasLeao/microservices/order/internal/application/core/domain"
+	grpc_retry "github.com/grpc-ecosystem/go-grpc-middleware/retry"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials/insecure"
+	"google.golang.org/grpc/status"
 )
 
 type Adapter struct {
@@ -15,6 +20,17 @@ type Adapter struct {
 
 func NewAdapter(paymentServiceURL string) (*Adapter, error) {
 	var opts []grpc.DialOption
+
+	opts = append(opts,
+		grpc.WithUnaryInterceptor(
+			grpc_retry.UnaryClientInterceptor(
+				grpc_retry.WithCodes(codes.Unavailable, codes.ResourceExhausted),
+				grpc_retry.WithMax(5),
+				grpc_retry.WithBackoff(grpc_retry.BackoffLinear(time.Second)),
+			),
+		),
+	)
+
 	opts = append(opts, grpc.WithTransportCredentials(insecure.NewCredentials()))
 
 	conn, err := grpc.Dial(paymentServiceURL, opts...)
@@ -22,13 +38,16 @@ func NewAdapter(paymentServiceURL string) (*Adapter, error) {
 		return nil, err
 	}
 
-	client := payment.NewPaymentClient(conn) // initialize the stub
+	client := payment.NewPaymentClient(conn)
 	return &Adapter{payment: client}, nil
 }
 
 func (a *Adapter) Charge(order *domain.Order) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+
 	_, err := a.payment.Create(
-		context.Background(),
+		ctx,
 		&payment.CreatePaymentRequest{
 			UserId:     order.CustomerID,
 			OrderId:    order.ID,
@@ -36,5 +55,12 @@ func (a *Adapter) Charge(order *domain.Order) error {
 		},
 	)
 
-	return err
+	if err != nil {
+		if status.Code(err) == codes.DeadlineExceeded {
+			log.Println("Payment service timeout: deadline exceeded")
+		}
+		return err
+	}
+
+	return nil
 }
