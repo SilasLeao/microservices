@@ -15,25 +15,22 @@ import (
 )
 
 type Adapter struct {
-	payment payment.PaymentClient // comes from the generated code by the protobuf compiler
+	payment payment.PaymentClient
 }
 
-func NewAdapter(paymentServiceURL string) (*Adapter, error) {
+func NewAdapter(paymentServiceUrl string) (*Adapter, error) {
 	var opts []grpc.DialOption
 
 	opts = append(opts,
-		grpc.WithUnaryInterceptor(
-			grpc_retry.UnaryClientInterceptor(
-				grpc_retry.WithCodes(codes.Unavailable, codes.ResourceExhausted),
-				grpc_retry.WithMax(5),
-				grpc_retry.WithBackoff(grpc_retry.BackoffLinear(time.Second)),
-			),
-		),
-	)
+		grpc.WithUnaryInterceptor(grpc_retry.UnaryClientInterceptor(
+			grpc_retry.WithCodes(codes.Unavailable, codes.ResourceExhausted),
+			grpc_retry.WithMax(5),
+			grpc_retry.WithBackoff(grpc_retry.BackoffLinear(time.Second)),
+		)))
 
 	opts = append(opts, grpc.WithTransportCredentials(insecure.NewCredentials()))
 
-	conn, err := grpc.Dial(paymentServiceURL, opts...)
+	conn, err := grpc.Dial(paymentServiceUrl, opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -46,18 +43,16 @@ func (a *Adapter) Charge(order *domain.Order) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 
-	_, err := a.payment.Create(
-		ctx,
-		&payment.CreatePaymentRequest{
-			UserId:     order.CustomerID,
-			OrderId:    order.ID,
-			TotalPrice: order.TotalPrice(),
-		},
-	)
+	_, err := a.payment.Create(ctx, &payment.CreatePaymentRequest{
+		UserId:     order.CustomerID,
+		OrderId:    order.ID,
+		TotalPrice: order.TotalPrice(),
+	})
 
 	if err != nil {
-		if status.Code(err) == codes.DeadlineExceeded {
-			log.Println("Payment service timeout: deadline exceeded")
+		st, ok := status.FromError(err)
+		if ok && st.Code() == codes.DeadlineExceeded {
+			log.Println("Payment service timeout exceeded")
 		}
 		return err
 	}

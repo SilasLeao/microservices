@@ -27,20 +27,8 @@ func NewOrder(customerId int64, orderItems []OrderItem) Order {
 
 func (o *Order) TotalPrice() float32 {
 	var totalPrice float32
-
 	for _, orderItem := range o.OrderItems {
 		totalPrice += orderItem.UnitPrice * float32(orderItem.Quantity)
 	}
-
 	return totalPrice
-}
-
-func (o *Order) TotalItems() int32 {
-	var total int32
-
-	for _, item := range o.OrderItems {
-		total += item.Quantity
-	}
-
-	return total
 }

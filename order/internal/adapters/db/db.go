@@ -30,21 +30,18 @@ type Adapter struct {
 func NewAdapter(dataSourceUrl string) (*Adapter, error) {
 	db, openErr := gorm.Open(mysql.Open(dataSourceUrl), &gorm.Config{})
 	if openErr != nil {
-		return nil, fmt.Errorf("db connection error: %v", openErr)
+		return nil, fmt.Errorf("db conection error: %v", openErr)
 	}
-
 	err := db.AutoMigrate(&Order{}, &OrderItem{})
 	if err != nil {
 		return nil, fmt.Errorf("db migration error: %v", err)
 	}
-
 	return &Adapter{db: db}, nil
 }
 
 func (a Adapter) Get(id string) (domain.Order, error) {
 	var orderEntity Order
-	res := a.db.Preload("OrderItems").First(&orderEntity, id)
-
+	res := a.db.First(&orderEntity, id)
 	var orderItems []domain.OrderItem
 	for _, orderItem := range orderEntity.OrderItems {
 		orderItems = append(orderItems, domain.OrderItem{
@@ -53,7 +50,6 @@ func (a Adapter) Get(id string) (domain.Order, error) {
 			Quantity:    orderItem.Quantity,
 		})
 	}
-
 	order := domain.Order{
 		ID:         int64(orderEntity.ID),
 		CustomerID: orderEntity.CustomerID,
@@ -61,13 +57,17 @@ func (a Adapter) Get(id string) (domain.Order, error) {
 		OrderItems: orderItems,
 		CreatedAt:  orderEntity.CreatedAt.UnixNano(),
 	}
-
 	return order, res.Error
+}
+
+func (a *Adapter) Exists(productCode string) (bool, error) {
+	var count int64
+	err := a.db.Table("products").Where("product_code = ?", productCode).Count(&count).Error
+	return count > 0, err
 }
 
 func (a Adapter) Save(order *domain.Order) error {
 	var orderItems []OrderItem
-
 	for _, orderItem := range order.OrderItems {
 		orderItems = append(orderItems, OrderItem{
 			ProductCode: orderItem.ProductCode,
@@ -75,18 +75,23 @@ func (a Adapter) Save(order *domain.Order) error {
 			Quantity:    orderItem.Quantity,
 		})
 	}
-
 	orderModel := Order{
 		CustomerID: order.CustomerID,
 		Status:     order.Status,
 		OrderItems: orderItems,
 	}
-
 	res := a.db.Create(&orderModel)
-
 	if res.Error == nil {
 		order.ID = int64(orderModel.ID)
 	}
+	return res.Error
+
+}
+
+func (a Adapter) Update(order *domain.Order) error {
+	res := a.db.Model(&Order{}).
+		Where("id = ?", order.ID).
+		Update("status", order.Status)
 
 	return res.Error
 }
